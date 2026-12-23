@@ -13,6 +13,7 @@ See more at [SharpAPI.com Website &raquo;](https://sharpapi.com/)
 ## Requirements
 
 - PHP >= 8.1
+- Guzzle 7.8.2+ or Guzzle 8
 - `ext-json`
 - `ext-mbstring`
 
@@ -182,6 +183,37 @@ Laravel wrappers expose an `api_job_status_use_polling_interval` config key; it 
 - `getResultArray()` converts only the top level to an array; nested objects stay `stdClass`. For a fully array-typed structure use `json_decode($job->getResultJson(), true)`.
 
 A missing or empty API key throws `InvalidArgumentException`.
+
+---
+
+## Errors
+
+A 4xx answer from the API (other than 429, which is retried) throws `SharpAPI\Core\Exceptions\ApiClientException`. It extends Guzzle's `ClientException`, so existing `catch (ClientException $e)` or `catch (GuzzleException $e)` blocks keep working. Its message is the API's own message, and the error body is available through getters:
+
+```php
+use SharpAPI\Core\Exceptions\ApiClientException;
+
+try {
+    $statusUrl = $client->translateDocument('manual.docx', 'German');
+} catch (ApiClientException $e) {
+    $e->getStatusCode();     // e.g. 402 or 422
+    $e->getMessage();        // the API's message
+    $e->getReason();         // 'insufficient_quota' on a 402
+    $e->getEstimatedWords(); // 402: words the job would need
+    $e->getRemainingWords(); // 402: words left in your monthly quota
+    $e->getErrors();         // 422: validation errors by field
+}
+```
+
+Polling that times out, and a 429 after all retries, throw `SharpAPI\Core\Exceptions\ApiException`.
+
+---
+
+## Links
+
+Learn more about [all SharpAPI APIs](https://sharpapi.com/en/catalog) on SharpAPI.com.
+
+SharpAPI is a product of [A2Z WEB PTE. LTD.](https://a2zweb.co/).
 
 ---
 

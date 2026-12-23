@@ -16,6 +16,7 @@ use Psr\Http\Message\ResponseInterface;
 use SharpAPI\Core\DTO\SharpApiJob;
 use SharpAPI\Core\DTO\SubscriptionInfo;
 use SharpAPI\Core\Enums\SharpApiJobStatusEnum;
+use SharpAPI\Core\Exceptions\ApiClientException;
 use SharpAPI\Core\Exceptions\ApiException;
 use SharpAPI\Core\RateLimit\SlidingWindowRateLimiter;
 use Spatie\Url\Url;
@@ -350,6 +351,7 @@ class SharpApiClient
      * @param string|null $filePath Optional file path for file upload.
      * @return ResponseInterface The Guzzle response object.
      *
+     * @throws ApiClientException on a 4xx answer (a Guzzle ClientException carrying the API's message).
      * @throws GuzzleException if the request fails.
      * @throws ApiException
      */
@@ -374,11 +376,12 @@ class SharpApiClient
                     'filename' => basename($filePath),
                 ];
 
-                // Add each key-value pair from $data as a form-data field
+                // Add each key-value pair from $data as a form-data field. Guzzle 8 accepts only
+                // strings here, so scalars are cast the way Guzzle 7 did it (true => '1', false/null => '').
                 foreach ($data as $key => $value) {
                     $multipart[] = [
                         'name' => $key,
-                        'contents' => is_array($value) ? json_encode($value) : $value,
+                        'contents' => is_array($value) ? json_encode($value) : (string) $value,
                     ];
                 }
 
@@ -467,7 +470,7 @@ class SharpApiClient
 
                     continue;
                 }
-                throw $e;
+                throw ApiClientException::fromClientException($e);
             }
 
             $this->extractRateLimitHeaders($response);
@@ -560,7 +563,7 @@ class SharpApiClient
      *
      * On success, rate-limit headers are extracted. On HTTP 429, the request is
      * retried after sleeping for the Retry-After duration, up to maxRetryOnRateLimit times.
-     * All other client exceptions are re-thrown.
+     * Other 4xx answers are re-thrown as ApiClientException.
      *
      * @param  string  $method  The HTTP method.
      * @param  string  $url  The full request URL.
@@ -568,7 +571,8 @@ class SharpApiClient
      * @return ResponseInterface The successful response.
      *
      * @throws ApiException if retries are exhausted on 429.
-     * @throws GuzzleException for non-429 failures.
+     * @throws ApiClientException for other 4xx answers.
+     * @throws GuzzleException for other failures.
      */
     protected function executeWithRateLimitRetry(string $method, string $url, array $options): ResponseInterface
     {
@@ -586,7 +590,7 @@ class SharpApiClient
                 return $response;
             } catch (ClientException $e) {
                 if ($e->getResponse()->getStatusCode() !== 429) {
-                    throw $e;
+                    throw ApiClientException::fromClientException($e);
                 }
 
                 $attempts++;
